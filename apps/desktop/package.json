@@ -1,0 +1,17 @@
+{
+  "name": "@forgecad/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ForgeCAD desktop shell (Tauri 2). The frontend is apps/web.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "typecheck": "echo 'no TypeScript in desktop shell'"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@forgecad/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OCCT wrapper, worker protocol and (later) topological naming for ForgeCAD",
+  "exports": {
+    ".": "./src/index.ts",
+    "./occt": "./src/occt/index.ts",
+    "./worker-host": "./src/protocol/host.ts",
+    "./worker": "./src/worker.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "replicad-opencascadejs": "1.2.1"
+  }
+}
