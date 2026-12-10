@@ -17,7 +17,7 @@ export const cylinderFeature: FeatureDefinition<typeof inputs> = {
   inputs,
   validate: (i, ctx) => validateOperation(i.operation, ctx.hasBody),
   async execute(ctx, i) {
-    const tool = await ctx.kernel.call("makeCylinder", i.diameter / 2, i.height, i.origin, i.axis);
+    const tool = await ctx.kernel.call("makeCylinder", i.diameter / 2, i.height, i.origin, i.axis, ctx.tag);
     return combine(ctx, tool.id, i.operation);
   },
   references: () => [],

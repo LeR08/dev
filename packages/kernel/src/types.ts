@@ -81,3 +81,59 @@ export interface KernelInfo {
   /** Default modelling tolerance in metres (KRN-01). */
   tolerance: number;
 }
+
+/** KRN-07: a named face of a shape, with its geometric signature. */
+export interface FaceInfo {
+  /** Persistent name, e.g. "f1.+Z", "f3.side", "f6.fillet(E[f1.+X|f1.+Z])". */
+  name: string;
+  /** Other names this face answers to (faces merged into it). */
+  aliases?: string[];
+  /** plane, cylinder, cone, sphere, torus, bspline, ... */
+  type: string;
+  /** A point on the face (metres). */
+  point: Vec3;
+  area: number;
+  /** Outward normal of a planar face. */
+  normal?: Vec3;
+  /** Axis direction and radius of a cylindrical face. */
+  axis?: Vec3;
+  radius?: number;
+}
+
+/** KRN-07: a named edge; its name is built from its two adjacent faces. */
+export interface EdgeInfo {
+  /** "E[faceA|faceB]" (+ "#k" when several edges join the same two faces). */
+  name: string;
+  /** line, circle, ellipse, bspline, ... */
+  type: string;
+  /** Point on the edge at mid-parameter (metres). */
+  point: Vec3;
+  length: number;
+  /** Indices (into the face list) of the adjacent faces. */
+  faces: readonly [number, number];
+}
+
+export interface Topology {
+  faces: FaceInfo[];
+  edges: EdgeInfo[];
+}
+
+/**
+ * A stored reference to a face or edge (what a fillet stores for its edges).
+ * The name is tried first; the signature is the fallback when the name is gone.
+ */
+export interface TopoRef {
+  kind: "face" | "edge";
+  name: string;
+  sig: { point: Vec3; size: number; type: string };
+}
+
+/** Result of resolving one reference against the current model. */
+export interface RefResolution {
+  ok: boolean;
+  /** Index into Topology.faces / Topology.edges, -1 when lost. */
+  index: number;
+  method: "name" | "alias" | "geometry" | "none";
+  /** Human-readable reason when lost. */
+  message?: string;
+}

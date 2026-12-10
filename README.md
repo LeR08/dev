@@ -13,11 +13,11 @@ geometry runs on Open CASCADE (WebAssembly) in a Web Worker.
 ```
 apps/web/            browser build (Vite + React 19 + Zustand): controller + thin components
 apps/desktop/        Tauri 2 shell hosting apps/web
-packages/kernel/     GeometryKernel API, OCCT wrapper, worker protocol
+packages/kernel/     GeometryKernel API, OCCT wrapper, topological naming, worker protocol
 packages/document/   parameters, expressions with units, feature tree, undo, .fcpart format
-packages/features/   feature plugins (box, cylinder, sphere, pattern) and the rebuild engine
+packages/features/   feature plugins (box, cylinder, sphere, pattern, fillet, chamfer) and the rebuild engine
 packages/print/      STL / 3MF export, mesh checks
-packages/viewer/     Three.js viewport
+packages/viewer/     Three.js viewport, picking and highlights
 test-models/         golden models with analytic expected values
 ```
 

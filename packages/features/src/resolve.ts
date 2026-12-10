@@ -12,6 +12,20 @@ import {
 } from "@forgecad/document";
 import type { InputSpec, InputSpecs, Resolved } from "./types.js";
 
+function isRef(v: unknown): boolean {
+  const r = v as { kind?: unknown; name?: unknown; sig?: { point?: unknown; size?: unknown; type?: unknown } };
+  return (
+    !!r &&
+    (r.kind === "edge" || r.kind === "face") &&
+    typeof r.name === "string" &&
+    !!r.sig &&
+    Array.isArray(r.sig.point) &&
+    r.sig.point.length === 3 &&
+    typeof r.sig.size === "number" &&
+    typeof r.sig.type === "string"
+  );
+}
+
 export interface ResolveError {
   input: string;
   message: string;
@@ -82,5 +96,8 @@ function resolveOne(spec: InputSpec, raw: InputValue, scope: (n: string) => Quan
       if (Math.hypot(v[0]!, v[1]!, v[2]!) < 1e-12) throw new ExprError("the direction cannot be zero", 0);
       return v as unknown as readonly [number, number, number];
     }
+    case "edges":
+      if (!Array.isArray(raw) || !raw.every(isRef)) throw new ExprError("must be a list of edges", 0);
+      return raw.map((r) => structuredClone(r));
   }
 }

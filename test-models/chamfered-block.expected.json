@@ -1,0 +1,19 @@
+{
+  "description": "60x40x20 block, 3 mm chamfer on the top edge at +X (KRN-03).",
+  "volume": 47820.0,
+  "area": 8720.705627,
+  "solids": 1,
+  "faces": 7,
+  "bbox": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      60,
+      40,
+      20
+    ]
+  ]
+}

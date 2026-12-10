@@ -1,0 +1,90 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Filleted block",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Block",
+      "inputs": {
+        "width": "60",
+        "depth": "40",
+        "height": "20"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "fillet",
+      "name": "Fillet1",
+      "inputs": {
+        "radius": "5",
+        "edges": [
+          {
+            "kind": "edge",
+            "name": "E[f1.+X|f1.+Y]",
+            "sig": {
+              "point": [
+                0.06,
+                0.04,
+                0.01
+              ],
+              "size": 0.02,
+              "type": "line"
+            }
+          },
+          {
+            "kind": "edge",
+            "name": "E[f1.+X|f1.-Y]",
+            "sig": {
+              "point": [
+                0.06,
+                0,
+                0.01
+              ],
+              "size": 0.02,
+              "type": "line"
+            }
+          },
+          {
+            "kind": "edge",
+            "name": "E[f1.+Y|f1.-X]",
+            "sig": {
+              "point": [
+                0,
+                0.04,
+                0.01
+              ],
+              "size": 0.02,
+              "type": "line"
+            }
+          },
+          {
+            "kind": "edge",
+            "name": "E[f1.-X|f1.-Y]",
+            "sig": {
+              "point": [
+                0,
+                0,
+                0.01
+              ],
+              "size": 0.02,
+              "type": "line"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 3,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

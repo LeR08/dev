@@ -12,6 +12,12 @@ export interface Notice {
   at: number;
 }
 
+export interface PickedItem {
+  kind: "face" | "edge";
+  index: number;
+  name: string;
+}
+
 export interface AppState {
   kernel: KernelStatus;
   kernelLoadMs: number | null;
@@ -35,6 +41,12 @@ export interface AppState {
   triangles: number;
 
   selected: string | null;
+  /** UI-03: face / edge under the cursor, with its KRN-07 name. */
+  hover: PickedItem | null;
+  /** UI-03: selected faces / edges (outside feature editing). */
+  selection: PickedItem[];
+  /** True while the selected feature takes edges picked in the viewport. */
+  editingEdges: boolean;
   leftTab: "features" | "parameters";
   commandBar: boolean;
   notice: Notice | null;
@@ -63,6 +75,9 @@ export function initialState(): AppState {
     mass: null,
     triangles: 0,
     selected: null,
+    hover: null,
+    selection: [],
+    editingEdges: false,
     leftTab: "features",
     commandBar: false,
     notice: null,

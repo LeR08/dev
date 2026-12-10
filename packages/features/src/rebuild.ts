@@ -28,6 +28,8 @@ export interface RebuildResult {
   body: ShapeId | null;
   summary: ShapeSummary | null;
   features: Record<string, FeatureStatus>;
+  /** Body each active feature started from (null before the first solid). UI-03 picks on it while editing. */
+  inputs: Record<string, ShapeId | null>;
   parameters: Map<string, ParameterResult>;
   errors: number;
   ms: number;
@@ -85,6 +87,7 @@ export class RebuildEngine {
     const features: Record<string, FeatureStatus> = {};
     const active = new Set(activeFeatures(doc).map((f) => f.id));
     const used = new Set<string>();
+    const inputs: Record<string, ShapeId | null> = {};
     let body: ShapeId | null = null;
 
     for (const node of doc.features) {
@@ -96,6 +99,7 @@ export class RebuildEngine {
         features[node.id] = { id: node.id, state: "suppressed", ms: 0, cached: false };
         continue;
       }
+      inputs[node.id] = body;
       const f0 = now();
       const status = await this.runFeature(node, doc, scope, body);
       status.ms = now() - f0;
@@ -118,7 +122,7 @@ export class RebuildEngine {
 
     const summary = body ? await this.kernel.call("summary", body) : null;
     const errors = Object.values(features).filter((f) => f.state === "error").length;
-    return { body, summary, features, parameters, errors, ms: now() - t0 };
+    return { body, summary, features, inputs, parameters, errors, ms: now() - t0 };
   }
 
   private async runFeature(
@@ -148,7 +152,7 @@ export class RebuildEngine {
 
     const temps = new Set<ShapeId>();
     try {
-      const shape = await def.execute({ kernel: this.kernel, body, temp: (id) => (temps.add(id), id) }, resolved.value);
+      const shape = await def.execute({ kernel: this.kernel, body, tag: node.id, temp: (id) => (temps.add(id), id) }, resolved.value);
       temps.delete(shape);
       if (body) temps.delete(body);
       this.forget(node.id, body);

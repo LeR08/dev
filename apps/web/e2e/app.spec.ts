@@ -173,3 +173,56 @@ test("UI-06 French interface", async ({ page }) => {
   await expect(page.getByTestId("add-cylinder")).toHaveText("Cylindre");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
 });
+
+interface PickDebug {
+  controller: {
+    topology: { edges: Array<{ name: string; point: [number, number, number] }> } | null;
+    screenPoint(p: [number, number, number]): { x: number; y: number } | null;
+  };
+  store: { getState(): { editingEdges: boolean; rebuilding: boolean } };
+}
+
+/** Screen position of a named edge of the shape currently shown. */
+async function edgeOnScreen(page: Page, name: string) {
+  await page.waitForFunction((n) => {
+    const f = (globalThis as unknown as { __forgecad: PickDebug }).__forgecad;
+    return !f.store.getState().rebuilding && !!f.controller.topology?.edges.some((e) => e.name === n);
+  }, name);
+  return page.evaluate((n) => {
+    const f = (globalThis as unknown as { __forgecad: PickDebug }).__forgecad;
+    const e = f.controller.topology!.edges.find((x) => x.name === n)!;
+    return f.controller.screenPoint(e.point)!;
+  }, name);
+}
+
+test("UI-03 KRN-07 PRT-06 pick an edge for a fillet; the fillet survives a parameter change", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await page.getByTestId("add-fillet").click();
+  await expect(page.getByTestId("feature-error")).toContainText("Select at least one edge");
+  await expect(page.getByTestId("editing-edges")).toBeVisible();
+
+  const p = await edgeOnScreen(page, "E[f1.+X|f1.-Y]");
+  await page.mouse.move(p.x, p.y);
+  await expect(page.getByTestId("hover-name")).toHaveText("Edge Plate +X / Plate -Y");
+  await page.mouse.click(p.x, p.y);
+  await expect(page.getByTestId("edge-chip")).toHaveCount(1);
+  await expect(page.getByTestId("feature-error")).toHaveCount(0);
+  // Default radius 2 mm on an 8 mm high vertical edge.
+  expect(await volume(page)).toBeCloseTo(DEMO - (4 - Math.PI) * 8, 2);
+
+  // Change the plate thickness: the fillet keeps its edge (by name).
+  await page.getByTestId("tab-parameters").click();
+  await page.getByTestId("param-T-expr").fill("12");
+  await page.getByTestId("param-T-expr").press("Enter");
+  await expect.poll(async () => (await state(page)).errors).toBe(0);
+  const s = await state(page);
+  expect(s.summary).toMatchObject({ valid: true, faces: 12 });
+
+  // Clicking the same edge again removes it.
+  await page.getByTestId("tab-features").click();
+  await page.getByTestId("feature-Fillet1").click();
+  const q = await edgeOnScreen(page, "E[f1.+X|f1.-Y]");
+  await page.mouse.click(q.x, q.y);
+  await expect(page.getByTestId("edge-chip")).toHaveCount(0);
+});

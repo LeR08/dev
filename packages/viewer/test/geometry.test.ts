@@ -34,3 +34,22 @@ describe("meshToGeometry", () => {
     ]);
   });
 });
+
+describe("picking helpers", () => {
+  it("UI-03 maps a triangle index to its B-rep face, skipping empty faces", async () => {
+    const { rangeIndex } = await import("../src/geometry.js");
+    const ranges = [0, 6, 6, 0, 6, 3, 9, 12];
+    expect(rangeIndex(ranges, 0)).toBe(0);
+    expect(rangeIndex(ranges, 5)).toBe(0);
+    expect(rangeIndex(ranges, 6)).toBe(2);
+    expect(rangeIndex(ranges, 20)).toBe(3);
+    expect(rangeIndex(ranges, 21)).toBe(-1);
+  });
+
+  it("UI-03 measures the screen distance to an edge segment", async () => {
+    const { segmentDistance2D } = await import("../src/geometry.js");
+    expect(segmentDistance2D(5, 3, 0, 0, 10, 0)).toEqual({ d: 3, t: 0.5 });
+    expect(segmentDistance2D(-4, 3, 0, 0, 10, 0)).toEqual({ d: 5, t: 0 });
+    expect(segmentDistance2D(1, 1, 2, 2, 2, 2).d).toBeCloseTo(Math.SQRT2);
+  });
+});

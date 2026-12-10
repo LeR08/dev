@@ -6,12 +6,28 @@ import {
   type KernelInfo,
   type MassProperties,
   type MeshData,
+  type RefResolution,
   type ShapeId,
   type ShapeSummary,
   type TessellationQuality,
+  type TopoRef,
+  type Topology,
   type Vec3,
 } from "../types.js";
 import type { OpenCascadeInstance } from "./load.js";
+import {
+  disambiguate,
+  dist,
+  faceGeometry,
+  listEdges,
+  listFaces,
+  nameEdges,
+  primitiveRole,
+  propagateNames,
+  resolveRef,
+  type FaceGeometry,
+  type NameTable,
+} from "./naming.js";
 
 type OC = OpenCascadeInstance;
 type Shape = InstanceType<OC["TopoDS_Shape"]>;
@@ -60,6 +76,9 @@ export const DEFAULT_TOLERANCE = 1e-7;
  */
 export class OcctKernel implements GeometryKernel {
   private readonly shapes = new Map<ShapeId, Shape>();
+  /** KRN-07 face names per shape, aligned with explorer order. */
+  private readonly names = new Map<ShapeId, NameTable>();
+  private readonly topologies = new Map<ShapeId, Topology>();
   private nextId = 1;
 
   constructor(private readonly oc: OC) {}
@@ -72,7 +91,7 @@ export class OcctKernel implements GeometryKernel {
     return this.shapes.size;
   }
 
-  makeBox(dx: number, dy: number, dz: number, origin: Vec3 = [0, 0, 0]): ShapeSummary {
+  makeBox(dx: number, dy: number, dz: number, origin: Vec3 = [0, 0, 0], tag = "box"): ShapeSummary {
     for (const [name, v] of [
       ["dx", dx],
       ["dy", dy],
@@ -89,10 +108,10 @@ export class OcctKernel implements GeometryKernel {
       const mk = s.keep(new oc.BRepPrimAPI_MakeBox(p1, p2));
       return this.occt(() => mk.Shape(), "Box construction failed");
     });
-    return this.summary(this.register(shape));
+    return this.summary(this.register(shape, this.primitiveNames(shape, tag)));
   }
 
-  makeCylinder(radius: number, height: number, origin: Vec3 = [0, 0, 0], axis: Vec3 = [0, 0, 1]): ShapeSummary {
+  makeCylinder(radius: number, height: number, origin: Vec3 = [0, 0, 0], axis: Vec3 = [0, 0, 1], tag = "cylinder"): ShapeSummary {
     positive("Cylinder radius", radius);
     positive("Cylinder height", height);
     const dir = unit(axis, "Cylinder axis");
@@ -104,10 +123,10 @@ export class OcctKernel implements GeometryKernel {
       const mk = s.keep(new oc.BRepPrimAPI_MakeCylinder(ax, radius, height));
       return this.occt(() => mk.Shape(), "Cylinder construction failed");
     });
-    return this.summary(this.register(shape));
+    return this.summary(this.register(shape, this.primitiveNames(shape, tag, dir)));
   }
 
-  makeSphere(radius: number, centre: Vec3 = [0, 0, 0]): ShapeSummary {
+  makeSphere(radius: number, centre: Vec3 = [0, 0, 0], tag = "sphere"): ShapeSummary {
     positive("Sphere radius", radius);
     const { oc } = this;
     const shape = withScope((s) => {
@@ -115,7 +134,7 @@ export class OcctKernel implements GeometryKernel {
       const mk = s.keep(new oc.BRepPrimAPI_MakeSphere(p, radius));
       return this.occt(() => mk.Shape(), "Sphere construction failed");
     });
-    return this.summary(this.register(shape));
+    return this.summary(this.register(shape, this.primitiveNames(shape, tag)));
   }
 
   translate(id: ShapeId, offset: Vec3): ShapeSummary {
@@ -127,7 +146,8 @@ export class OcctKernel implements GeometryKernel {
       const mk = s.keep(new oc.BRepBuilderAPI_Transform(src, trsf, true, false));
       return this.occt(() => mk.Shape(), "Translation failed");
     });
-    return this.summary(this.register(shape));
+    // The copy keeps the explorer order, so names carry over index by index.
+    return this.summary(this.register(shape, this.names.get(id)));
   }
 
   boolean(op: BooleanOp, a: ShapeId, b: ShapeId): ShapeSummary {
@@ -176,7 +196,102 @@ export class OcctKernel implements GeometryKernel {
         "EMPTY_RESULT",
       );
     }
-    return this.summary(this.register(this.unify(result)));
+    const final = this.unify(result);
+    const table = this.propagate(final, [a, b], () => "new");
+    return this.summary(this.register(final, table));
+  }
+
+  /**
+   * KRN-03 / KRN-07: fillet (or chamfer) the referenced edges. Faces that
+   * survive keep their names; each new face is named after the edge it
+   * replaces: "tag.fillet(E[f1.+X|f1.+Z])".
+   */
+  fillet(id: ShapeId, edges: TopoRef[], radius: number, tag = "fillet"): ShapeSummary {
+    positive("Fillet radius", radius);
+    return this.blend("fillet", id, edges, radius, tag);
+  }
+
+  chamfer(id: ShapeId, edges: TopoRef[], distance: number, tag = "chamfer"): ShapeSummary {
+    positive("Chamfer distance", distance);
+    return this.blend("chamfer", id, edges, distance, tag);
+  }
+
+  private blend(kind: "fillet" | "chamfer", id: ShapeId, refs: TopoRef[], size: number, tag: string): ShapeSummary {
+    const label = kind === "fillet" ? "Fillet" : "Chamfer";
+    if (!Array.isArray(refs) || refs.length === 0) throw new KernelError(`${label}: select at least one edge`, "INVALID_ARGUMENT");
+    const src = this.get(id);
+    const topo = this.topology(id);
+    const picked = this.resolve(id, refs).map((r, i) => {
+      if (!r.ok) throw new KernelError(`${label}: ${r.message}`, "LOST_REFERENCE");
+      if (refs[i]!.kind !== "edge") throw new KernelError(`${label}: ${refs[i]!.name} is not an edge`, "INVALID_ARGUMENT");
+      return r.index;
+    });
+    const unique = [...new Set(picked)];
+    const { oc } = this;
+    const all = listEdges(oc, src);
+    try {
+      const chosen = unique.map((i) => all[i]!);
+      const result = withScope((s) => {
+        const mk = s.keep(kind === "fillet" ? new oc.BRepFilletAPI_MakeFillet(src, oc.ChFi3d_FilletShape.ChFi3d_Rational) : new oc.BRepFilletAPI_MakeChamfer(src));
+        for (const e of chosen) mk.Add(size, s.keep(oc.TopoDS.Edge(e)));
+        this.occt(() => mk.Build(s.keep(new oc.Message_ProgressRange())), `${label} failed`);
+        if (!mk.IsDone()) {
+          throw new KernelError(
+            `${label} of ${fmtMm(size)} cannot be built on the selected edges; try a smaller ${kind === "fillet" ? "radius" : "distance"}`,
+            "OCCT_FAILURE",
+          );
+        }
+        return mk.Shape();
+      });
+      if (!this.isValid(result)) {
+        result.delete();
+        throw new KernelError(`${label} of ${fmtMm(size)} gives an invalid solid; try a smaller value`, "OCCT_FAILURE");
+      }
+      // Name new faces after the nearest selected edge.
+      const edgeNames = unique.map((i) => topo.edges[i]!.name);
+      const table = this.propagate(result, [id], (g) => {
+        let best = 0;
+        let bestD = Infinity;
+        chosen.forEach((e, k) => {
+          const d = this.distanceToShape(g.point, e);
+          if (d < bestD) {
+            bestD = d;
+            best = k;
+          }
+        });
+        return `${tag}.${kind}(${edgeNames[best]})`;
+      });
+      return this.summary(this.register(result, table));
+    } finally {
+      for (const e of all) e.delete();
+    }
+  }
+
+  topology(id: ShapeId): Topology {
+    const cached = this.topologies.get(id);
+    if (cached) return cached;
+    const shape = this.get(id);
+    const { oc } = this;
+    this.ensureMesh(shape);
+    const table = this.names.get(id) ?? this.defaultNames(shape);
+    const faces = listFaces(oc, shape).map((f, i) => {
+      const g = faceGeometry(oc, f);
+      f.delete();
+      const aliases = table.aliases[i] ?? [];
+      return { name: table.faces[i] ?? `face${i + 1}`, ...(aliases.length ? { aliases } : {}), ...g };
+    });
+    const topo: Topology = { faces, edges: nameEdges(oc, shape, faces.map((f) => f.name)) };
+    this.topologies.set(id, topo);
+    return topo;
+  }
+
+  resolve(id: ShapeId, refs: TopoRef[]): RefResolution[] {
+    const topo = this.topology(id);
+    const { bbox } = this.summary(id);
+    const diag = dist(bbox.min, bbox.max);
+    // Geometric fallback accepts a match within 2 % of the model size.
+    const tol = Math.max(1e-6, 0.02 * diag);
+    return refs.map((r) => resolveRef(r, topo.faces, topo.edges, tol));
   }
 
   exportStep(id: ShapeId): string {
@@ -223,7 +338,7 @@ export class OcctKernel implements GeometryKernel {
         trsf.SetScale(s.keep(new oc.gp_Pnt(0, 0, 0)), 0.001);
         return s.keep(new oc.BRepBuilderAPI_Transform(raw, trsf, true, false)).Shape();
       });
-      return this.summary(this.register(shape));
+      return this.summary(this.register(shape, this.primitiveNames(shape, "step")));
     } finally {
       oc.FS.unlink(path);
     }
@@ -399,15 +514,67 @@ export class OcctKernel implements GeometryKernel {
     const shape = this.shapes.get(id);
     if (!shape) return;
     this.shapes.delete(id);
+    this.names.delete(id);
+    this.topologies.delete(id);
     shape.delete();
   }
 
   // ---------------------------------------------------------------- helpers
 
-  private register(shape: Shape): ShapeId {
+  private register(shape: Shape, table?: NameTable): ShapeId {
     const id = `s${this.nextId++}` as ShapeId;
     this.shapes.set(id, shape);
+    if (table) this.names.set(id, table);
     return id;
+  }
+
+  /** Coarse mesh so faces have interior sample points (kept for display too). */
+  private ensureMesh(shape: Shape): void {
+    const p = TESSELLATION.coarse;
+    new this.oc.BRepMesh_IncrementalMesh(shape, p.chord, false, p.angle, false).delete();
+  }
+
+  /** "tag.role" for every face of a freshly built primitive. */
+  private primitiveNames(shape: Shape, tag: string, axis?: Vec3): NameTable {
+    const { oc } = this;
+    const geoms: FaceGeometry[] = listFaces(oc, shape).map((f) => {
+      const g = faceGeometry(oc, f);
+      f.delete();
+      return g;
+    });
+    const faces = disambiguate(
+      geoms.map((g) => `${tag}.${primitiveRole(g, axis)}`),
+      geoms.map((g) => g.point),
+    );
+    return { faces, aliases: faces.map(() => []) };
+  }
+
+  private defaultNames(shape: Shape): NameTable {
+    const n = this.count(shape, this.oc.TopAbs_ShapeEnum.TopAbs_FACE);
+    return { faces: Array.from({ length: n }, (_, i) => `face${i + 1}`), aliases: Array.from({ length: n }, () => []) };
+  }
+
+  /** Names of `result`'s faces traced back to the faces of `inputs`. */
+  private propagate(result: Shape, inputs: ShapeId[], fresh: (g: FaceGeometry) => string): NameTable {
+    this.ensureMesh(result);
+    const sources = inputs.map((id) => {
+      const shape = this.get(id);
+      this.ensureMesh(shape);
+      return { shape, table: this.names.get(id) ?? this.defaultNames(shape) };
+    });
+    return propagateNames(this.oc, result, sources, fresh);
+  }
+
+  private distanceToShape(p: Vec3, shape: Shape): number {
+    const { oc } = this;
+    return withScope((s) => {
+      const v = s.keep(s.keep(new oc.BRepBuilderAPI_MakeVertex(s.keep(new oc.gp_Pnt(p[0], p[1], p[2])))).Vertex());
+      const ds = s.keep(new oc.BRepExtrema_DistShapeShape());
+      ds.LoadS1(v);
+      ds.LoadS2(shape);
+      ds.Perform(s.keep(new oc.Message_ProgressRange()));
+      return ds.IsDone() ? ds.Value() : Infinity;
+    });
   }
 
   private get(id: ShapeId): Shape {
@@ -539,6 +706,8 @@ class ShapeSet {
     return true;
   }
 }
+
+const fmtMm = (m: number) => `${+(m * 1000).toFixed(4)} mm`;
 
 function positive(name: string, v: number): void {
   if (!Number.isFinite(v) || v <= DEFAULT_TOLERANCE) {

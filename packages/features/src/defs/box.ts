@@ -19,7 +19,7 @@ export const boxFeature: FeatureDefinition<typeof inputs> = {
   validate: (i, ctx) => validateOperation(i.operation, ctx.hasBody),
   async execute(ctx, i) {
     const o = i.centered ? [i.origin[0] - i.width / 2, i.origin[1] - i.depth / 2, i.origin[2]] as const : i.origin;
-    const tool = await ctx.kernel.call("makeBox", i.width, i.depth, i.height, o);
+    const tool = await ctx.kernel.call("makeBox", i.width, i.depth, i.height, o, ctx.tag);
     return combine(ctx, tool.id, i.operation);
   },
   references: () => [],

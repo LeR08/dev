@@ -1,5 +1,5 @@
 import type { FeatureNode, InputValue } from "@forgecad/document";
-import type { KernelCaller, ShapeId } from "@forgecad/kernel";
+import type { KernelCaller, ShapeId, TopoRef } from "@forgecad/kernel";
 
 /** How a stored input is read and shown. Numeric kinds hold expression sources. */
 export type InputSpec =
@@ -11,7 +11,9 @@ export type InputSpec =
   /** Three length expressions (a point). */
   | { kind: "point"; label: string; default: readonly [string, string, string] }
   /** Three plain numbers (a direction), or a named axis. */
-  | { kind: "direction"; label: string; default: readonly [string, string, string] };
+  | { kind: "direction"; label: string; default: readonly [string, string, string] }
+  /** KRN-07 references to edges of the body, picked in the viewport. */
+  | { kind: "edges"; label: string; default: readonly TopoRef[] };
 
 export type InputSpecs = Readonly<Record<string, InputSpec>>;
 
@@ -23,7 +25,9 @@ export type Resolved<S extends InputSpecs> = {
       ? boolean
       : S[K] extends { kind: "enum" }
         ? string
-        : readonly [number, number, number];
+        : S[K] extends { kind: "edges" }
+          ? TopoRef[]
+          : readonly [number, number, number];
 };
 
 /** What a feature sees while it executes. */
@@ -33,6 +37,8 @@ export interface ExecContext {
   body: ShapeId | null;
   /** Register a temporary shape; it is released after the feature runs. */
   temp(id: ShapeId): ShapeId;
+  /** The feature's id, used as the prefix of the face names it creates (KRN-07). */
+  tag: string;
 }
 
 /**
@@ -50,7 +56,7 @@ export interface FeatureDefinition<S extends InputSpecs = InputSpecs> {
   validate(inputs: Resolved<S>, ctx: { hasBody: boolean }): string[];
   /** Build the new body. Must not mutate or release ctx.body. */
   execute(ctx: ExecContext, inputs: Resolved<S>): Promise<ShapeId>;
-  /** Ids of features (or topological references, from M2) this node depends on. */
+  /** Ids of the features this node depends on (through its topological references). */
   references(node: FeatureNode): string[];
 }
 

@@ -21,9 +21,9 @@ import {
   type PartDocument,
 } from "@forgecad/document";
 import { RebuildEngine, createDefaultRegistry, defaultInputs, type FeatureRegistry } from "@forgecad/features";
-import type { KernelCaller, KernelClient, ShapeId } from "@forgecad/kernel";
+import { makeRef, type KernelCaller, type KernelClient, type ShapeId, type TopoRef, type Topology } from "@forgecad/kernel";
 import { checkMesh, weld, write3mf, writeStlBinary } from "@forgecad/print";
-import type { Viewport } from "@forgecad/viewer";
+import type { PickHit, Viewport } from "@forgecad/viewer";
 import { demoDocument } from "./demo.js";
 import { t } from "./i18n.js";
 import type { AppStore } from "./store.js";
@@ -45,6 +45,12 @@ export class PartController {
   private readonly engine: RebuildEngine;
   private viewport: Viewport | null = null;
   private body: ShapeId | null = null;
+  /** Shape shown in the viewport: the body, or the body before the feature whose edges are being picked. */
+  private shown: ShapeId | null = null;
+  /** KRN-07 names of the shown shape's faces and edges (picking, status bar). */
+  topology: Topology | null = null;
+  private inputs: Record<string, ShapeId | null> = {};
+  private unsubscribers: Array<() => void> = [];
   private building = false;
   private pending = false;
   private fitNext = true;
@@ -56,6 +62,13 @@ export class PartController {
     private readonly storage: Storage | null = typeof localStorage !== "undefined" ? localStorage : null,
   ) {
     this.engine = new RebuildEngine(kernel, this.registry);
+    let lastSelected = store.getState().selected;
+    store.subscribe((s) => {
+      if (s.selected === lastSelected) return;
+      lastSelected = s.selected;
+      store.setState({ selection: [] });
+      void this.refreshDisplay();
+    });
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -86,8 +99,16 @@ export class PartController {
   }
 
   attachViewport(vp: Viewport | null): void {
+    for (const u of this.unsubscribers.splice(0)) u();
     this.viewport = vp;
     this.fitNext = true;
+    this.shown = null;
+    if (vp) {
+      this.unsubscribers.push(
+        vp.onHover((hit) => this.store.setState({ hover: hit ? this.describe(hit) : null })),
+        vp.onClick((hit, ev) => this.pick(hit, ev.shift || ev.ctrl)),
+      );
+    }
     if (vp && this.store.getState().kernel === "ready") void this.rebuild(true);
   }
 
@@ -212,6 +233,110 @@ export class PartController {
     void this.rebuild();
   }
 
+  // -------------------------------------------------------------- picking
+
+  /** The feature being edited when it takes picked edges (fillet, chamfer…), else null. */
+  edgeTarget(): { id: string; key: string } | null {
+    const id = this.store.getState().selected;
+    const node = this.doc.features.find((f) => f.id === id);
+    const def = node && this.registry.get(node.type);
+    const key = def && Object.entries(def.inputs).find(([, spec]) => spec.kind === "edges")?.[0];
+    return node && key ? { id: node.id, key } : null;
+  }
+
+  private describe(hit: PickHit): { kind: "face" | "edge"; index: number; name: string } {
+    const list = hit.kind === "face" ? this.topology?.faces : this.topology?.edges;
+    return { kind: hit.kind, index: hit.index, name: list?.[hit.index]?.name ?? `${hit.kind} ${hit.index + 1}` };
+  }
+
+  /**
+   * UI-03 click in the viewport. While a fillet/chamfer is being edited, a
+   * click on an edge adds it to (or removes it from) the feature's edges.
+   * Otherwise it selects the face or edge (Shift/Ctrl adds to the selection).
+   */
+  pick(hit: PickHit | null, additive = false): void {
+    const target = this.edgeTarget();
+    if (target) {
+      if (!hit || hit.kind !== "edge" || !this.topology) return;
+      const edge = this.topology.edges[hit.index];
+      if (!edge) return;
+      const node = this.doc.features.find((f) => f.id === target.id)!;
+      const current = (Array.isArray(node.inputs[target.key]) ? node.inputs[target.key] : []) as unknown as TopoRef[];
+      const exists = current.some((r) => r.name === edge.name);
+      const next = exists ? current.filter((r) => r.name !== edge.name) : [...current, makeRef("edge", edge)];
+      this.edit(exists ? "Remove edge" : "Add edge", (d) => setFeatureInputs(d, target.id, { [target.key]: next as unknown as InputValue }));
+      return;
+    }
+    const sel = this.store.getState().selection;
+    if (!hit) {
+      this.store.setState({ selection: [] });
+    } else {
+      const item = this.describe(hit);
+      const has = sel.some((x) => x.kind === item.kind && x.index === item.index);
+      const next = additive ? (has ? sel.filter((x) => !(x.kind === item.kind && x.index === item.index)) : [...sel, item]) : [item];
+      this.store.setState({ selection: next });
+    }
+    this.showSelection();
+  }
+
+  /** Highlight the selection, or the edges of the feature being edited. */
+  private async showSelection(): Promise<void> {
+    const vp = this.viewport;
+    if (!vp) return;
+    const target = this.edgeTarget();
+    vp.setPickFilter(target ? "edge" : "any");
+    if (!target) {
+      vp.setSelection(this.store.getState().selection.map((x) => ({ body: BODY, kind: x.kind, index: x.index, point: [0, 0, 0] })));
+      return;
+    }
+    const node = this.doc.features.find((f) => f.id === target.id);
+    const refs = (Array.isArray(node?.inputs[target.key]) ? node!.inputs[target.key] : []) as unknown as TopoRef[];
+    if (!this.shown || refs.length === 0) {
+      vp.setSelection([]);
+      return;
+    }
+    const shown = this.shown;
+    const res = await this.kernel.call("resolve", shown, refs);
+    if (this.shown !== shown) return;
+    vp.setSelection(res.filter((r) => r.ok).map((r) => ({ body: BODY, kind: "edge" as const, index: r.index, point: [0, 0, 0] })));
+  }
+
+  /** Show the right shape (full body, or the body before the edited feature) and its highlights. */
+  private async refreshDisplay(force = false): Promise<void> {
+    const target = this.edgeTarget();
+    const want = target && target.id in this.inputs ? this.inputs[target.id]! : this.body;
+    if (want !== this.shown || force) {
+      this.shown = want;
+      this.topology = null;
+      if (!want) this.viewport?.removeBody(BODY);
+      else {
+        const [coarse, fine, topo] = await Promise.all([
+          this.kernel.call("tessellate", want, "coarse"),
+          this.kernel.call("tessellate", want, "fine"),
+          this.kernel.call("topology", want),
+        ]);
+        if (this.shown !== want) return;
+        this.topology = topo;
+        if (this.viewport) {
+          this.viewport.setBodyMesh(BODY, coarse);
+          this.viewport.setBodyMesh(BODY, fine);
+          if (this.fitNext) {
+            this.viewport.fitAll();
+            this.fitNext = false;
+          }
+        }
+        this.store.setState({ triangles: fine.indices.length / 3 });
+      }
+    }
+    this.store.setState({ editingEdges: !!target });
+    await this.showSelection();
+  }
+
+  /** Client coordinates of a model point (e2e tests drive picking with it). */
+  screenPoint(p: readonly [number, number, number]): { x: number; y: number } | null {
+    return this.viewport?.toScreen(p) ?? null;
+  }
+
   // ---------------------------------------------------------------- files
 
   newDocument(): void {
@@ -305,25 +430,14 @@ export class PartController {
       const r = await this.engine.rebuild(doc);
       const changed = r.body !== this.body || forceMesh;
       this.body = r.body;
+      this.inputs = r.inputs;
       if (!r.body) {
-        this.viewport?.removeBody(BODY);
         this.store.setState({ mass: null, triangles: 0 });
       } else if (changed) {
-        const [coarse, fine, mass] = await Promise.all([
-          this.kernel.call("tessellate", r.body, "coarse"),
-          this.kernel.call("tessellate", r.body, "fine"),
-          this.kernel.call("massProperties", r.body, DEFAULT_DENSITY),
-        ]);
-        if (this.viewport) {
-          this.viewport.setBodyMesh(BODY, coarse);
-          this.viewport.setBodyMesh(BODY, fine);
-          if (this.fitNext) {
-            this.viewport.fitAll();
-            this.fitNext = false;
-          }
-        }
-        this.store.setState({ mass, triangles: fine.indices.length / 3 });
+        this.store.setState({ mass: await this.kernel.call("massProperties", r.body, DEFAULT_DENSITY) });
       }
+      if (changed) this.store.setState({ selection: [] });
+      await this.refreshDisplay(forceMesh);
       this.store.setState({
         features: r.features,
         parameters: r.parameters,

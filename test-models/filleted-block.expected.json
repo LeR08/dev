@@ -1,0 +1,19 @@
+{
+  "description": "60x40x20 block with its four vertical edges filleted R5 (KRN-03, KRN-07 edge names).",
+  "volume": 47570.796327,
+  "area": 8585.398163,
+  "solids": 1,
+  "faces": 10,
+  "bbox": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      60,
+      40,
+      20
+    ]
+  ]
+}

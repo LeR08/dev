@@ -7,3 +7,6 @@ export { boxFeature } from "./defs/box.js";
 export { cylinderFeature } from "./defs/cylinder.js";
 export { sphereFeature } from "./defs/sphere.js";
 export { linearPatternFeature } from "./defs/linear-pattern.js";
+export { filletFeature } from "./defs/fillet.js";
+export { chamferFeature } from "./defs/chamfer.js";
+export { referencedFeatures } from "./refs.js";

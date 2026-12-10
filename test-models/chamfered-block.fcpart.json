@@ -1,0 +1,51 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Chamfered block",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Block",
+      "inputs": {
+        "width": "60",
+        "depth": "40",
+        "height": "20"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "chamfer",
+      "name": "Chamfer1",
+      "inputs": {
+        "distance": "3",
+        "edges": [
+          {
+            "kind": "edge",
+            "name": "E[f1.+X|f1.+Z]",
+            "sig": {
+              "point": [
+                0.06,
+                0.02,
+                0.02
+              ],
+              "size": 0.04,
+              "type": "line"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 3,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

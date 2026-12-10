@@ -15,6 +15,7 @@ import type { PartController } from "../controller.js";
 import { DEFAULT_DENSITY } from "../controller.js";
 import { useApp, useLang } from "../hooks.js";
 import { t } from "../i18n.js";
+import { prettyName } from "../names.js";
 
 /** Evaluate an expression for the live preview under a field. */
 function preview(src: string, dims: typeof LENGTH, params: Map<string, ParameterResult>, units: DocumentUnits): { ok: boolean; text: string } {
@@ -140,6 +141,31 @@ export function PropertyPanel({ c }: { c: PartController }) {
                 }}
               />
             ))}
+          </fieldset>
+        );
+      }
+      case "edges": {
+        const refs = (Array.isArray(stored) ? stored : []) as Array<{ name: string }>;
+        return (
+          <fieldset key={key} className="edges" data-testid={tid}>
+            <legend>
+              {label} ({refs.length})
+            </legend>
+            <p className="muted small">{t("Click edges in the view to add or remove them.")}</p>
+            {refs.length === 0 && <p className="muted small">{t("No edge selected")}</p>}
+            <ul className="chips">
+              {refs.map((r) => (
+                <li key={r.name} className="chip" data-testid="edge-chip" title={r.name}>
+                  <span>{prettyName(r.name, doc)}</span>
+                  <button
+                    aria-label={t("Remove")}
+                    onClick={() => c.setInput(node!.id, key, refs.filter((x) => x.name !== r.name) as unknown as InputValue)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
           </fieldset>
         );
       }
