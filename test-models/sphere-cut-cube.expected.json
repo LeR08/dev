@@ -1,0 +1,18 @@
+{
+  "description": "20 mm cube centred on XY with a 20 mm sphere cut at the centre of its top face.",
+  "volume": 5905.604898,
+  "area": 2714.159265,
+  "solids": 1,
+  "bbox": [
+    [
+      -10,
+      -10,
+      0
+    ],
+    [
+      10,
+      10,
+      20
+    ]
+  ]
+}

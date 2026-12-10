@@ -12,7 +12,10 @@
     "e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "@forgecad/document": "workspace:*",
+    "@forgecad/features": "workspace:*",
     "@forgecad/kernel": "workspace:*",
+    "@forgecad/print": "workspace:*",
     "@forgecad/viewer": "workspace:*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

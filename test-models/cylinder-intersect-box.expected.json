@@ -1,0 +1,19 @@
+{
+  "description": "Intersect: a 20 mm cylinder taller than a 20 mm cube keeps only the inscribed cylinder.",
+  "volume": 6283.185307,
+  "area": 1884.955592,
+  "solids": 1,
+  "faces": 3,
+  "bbox": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      20,
+      20,
+      20
+    ]
+  ]
+}

@@ -7,6 +7,8 @@ export interface LoadOcctOptions {
   wasmUrl?: string;
   /** Raw wasm bytes (Node, tests). */
   wasmBinary?: ArrayBuffer | Uint8Array;
+  /** Forward OCCT's console chatter (STEP statistics...). Default: silent. */
+  verbose?: boolean;
 }
 
 /**
@@ -14,8 +16,10 @@ export interface LoadOcctOptions {
  * a separate, user-replaceable .wasm file (see THIRD_PARTY.md, NFR-10).
  */
 export async function loadOcct(options: LoadOcctOptions = {}): Promise<OpenCascadeInstance> {
-  const { wasmUrl, wasmBinary } = options;
+  const { wasmUrl, wasmBinary, verbose = false } = options;
+  const quiet = () => {};
   return init({
+    ...(verbose ? {} : { print: quiet, printErr: quiet }),
     ...(wasmBinary ? { wasmBinary } : {}),
     ...(wasmUrl ? { locateFile: (path: string) => (path.endsWith(".wasm") ? wasmUrl : path) } : {}),
   });

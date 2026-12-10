@@ -1,0 +1,19 @@
+{
+  "description": "PRT-22: a suppressed cut and a cut below the rollback bar do not change the 10 mm cube.",
+  "volume": 1000,
+  "area": 600,
+  "solids": 1,
+  "faces": 6,
+  "bbox": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      10,
+      10,
+      10
+    ]
+  ]
+}

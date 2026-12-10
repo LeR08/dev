@@ -1,5 +1,11 @@
 # Golden models (TST-02)
 
-Reference parts with expected volume, area, face count and bounding box.
-Rebuild must match volume within 1e-6 relative. The first models arrive in M1
-together with the document package and the feature plugin interface.
+Each reference part is a pair:
+
+- `<name>.fcpart.json`: the document (the `model.json` of a `.fcpart`, readable by ForgeCAD).
+- `<name>.expected.json`: values computed **analytically** (not by running ForgeCAD): volume (mm³), area (mm²), solid / face / edge counts, bounding box (mm).
+
+`packages/features/test/golden.test.ts` rebuilds every model with the real OCCT kernel and checks:
+volume and area within 1e-6 relative, counts exactly, bounding box within 1e-3 mm.
+
+Add a model: write both files, run `pnpm test`.

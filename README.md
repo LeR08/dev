@@ -11,11 +11,14 @@ geometry runs on Open CASCADE (WebAssembly) in a Web Worker.
 ## Layout
 
 ```
-apps/web/          browser build (Vite + React 19 + Zustand)
-apps/desktop/      Tauri 2 shell hosting apps/web
-packages/kernel/   GeometryKernel API, OCCT wrapper, worker protocol
-packages/viewer/   Three.js viewport
-test-models/       golden models (from M1)
+apps/web/            browser build (Vite + React 19 + Zustand): controller + thin components
+apps/desktop/        Tauri 2 shell hosting apps/web
+packages/kernel/     GeometryKernel API, OCCT wrapper, worker protocol
+packages/document/   parameters, expressions with units, feature tree, undo, .fcpart format
+packages/features/   feature plugins (box, cylinder, sphere, pattern) and the rebuild engine
+packages/print/      STL / 3MF export, mesh checks
+packages/viewer/     Three.js viewport
+test-models/         golden models with analytic expected values
 ```
 
 ## Develop
@@ -32,6 +35,10 @@ pnpm dev
 
 ```bash
 pnpm check
+```
+
+```bash
+pnpm test:coverage
 ```
 
 ```bash

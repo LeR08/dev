@@ -1,24 +1,23 @@
 import { useEffect, useRef } from "react";
-import { useStore } from "zustand";
 import { DARK_THEME, LIGHT_THEME, Viewport } from "@forgecad/viewer";
-import type { PartSession } from "../session.js";
-import type { AppStore } from "../store.js";
+import type { PartController } from "../controller.js";
+import { useApp } from "../hooks.js";
 
-export function ViewportPane({ session, store }: { session: PartSession; store: AppStore }) {
+export function ViewportPane({ c }: { c: PartController }) {
   const host = useRef<HTMLDivElement>(null);
   const vpRef = useRef<Viewport | null>(null);
-  const theme = useStore(store, (s) => s.theme);
+  const theme = useApp(c, (s) => s.theme);
 
   useEffect(() => {
-    const vp = new Viewport(host.current!, store.getState().theme === "dark" ? DARK_THEME : LIGHT_THEME);
+    const vp = new Viewport(host.current!, c.store.getState().theme === "dark" ? DARK_THEME : LIGHT_THEME);
     vpRef.current = vp;
-    session.attachViewport(vp);
+    c.attachViewport(vp);
     return () => {
-      session.attachViewport(null);
+      c.attachViewport(null);
       vp.dispose();
       vpRef.current = null;
     };
-  }, [session, store]);
+  }, [c]);
 
   useEffect(() => {
     vpRef.current?.setTheme(theme === "dark" ? DARK_THEME : LIGHT_THEME);

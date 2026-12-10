@@ -1,0 +1,43 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Inscribed",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Cube",
+      "inputs": {
+        "width": "20",
+        "depth": "20",
+        "height": "20"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "cylinder",
+      "name": "Rod",
+      "inputs": {
+        "diameter": "20",
+        "height": "40",
+        "origin": [
+          "10",
+          "10",
+          "-10"
+        ],
+        "operation": "intersect"
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 3,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Inch block",
+  "units": {
+    "length": "in",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Block",
+      "inputs": {
+        "width": "2",
+        "depth": "1",
+        "height": "0.5"
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 2,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

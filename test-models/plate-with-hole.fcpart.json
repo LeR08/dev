@@ -1,0 +1,43 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Plate",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Plate",
+      "inputs": {
+        "width": "80",
+        "depth": "50",
+        "height": "10"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "cylinder",
+      "name": "Hole",
+      "inputs": {
+        "diameter": "12",
+        "height": "20",
+        "origin": [
+          "40",
+          "25",
+          "-5"
+        ],
+        "operation": "cut"
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 3,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "description": "Flange driven by parameters D, H and B = D/2: disc, boss on top, 12 mm bore.",
+  "volume": 36049.7757,
+  "area": 9669.822188,
+  "solids": 1,
+  "faces": 6,
+  "bbox": [
+    [
+      -30,
+      -30,
+      0
+    ],
+    [
+      30,
+      30,
+      25
+    ]
+  ]
+}

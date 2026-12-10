@@ -1,0 +1,17 @@
+{
+  "name": "@forgecad/print",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "3D-print export (STL, 3MF) and mesh checks",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@forgecad/kernel": "workspace:*",
+    "fflate": "^0.8.2"
+  }
+}

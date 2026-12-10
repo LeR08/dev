@@ -1,5 +1,5 @@
 import type { GeometryKernel } from "../kernel.js";
-import { KernelError } from "../kernel.js";
+import { KernelError, type BooleanOp } from "../kernel.js";
 import {
   TESSELLATION,
   type BoundingBox,
@@ -92,6 +92,143 @@ export class OcctKernel implements GeometryKernel {
     return this.summary(this.register(shape));
   }
 
+  makeCylinder(radius: number, height: number, origin: Vec3 = [0, 0, 0], axis: Vec3 = [0, 0, 1]): ShapeSummary {
+    positive("Cylinder radius", radius);
+    positive("Cylinder height", height);
+    const dir = unit(axis, "Cylinder axis");
+    const { oc } = this;
+    const shape = withScope((s) => {
+      const p = s.keep(new oc.gp_Pnt(origin[0], origin[1], origin[2]));
+      const d = s.keep(new oc.gp_Dir(dir[0], dir[1], dir[2]));
+      const ax = s.keep(new oc.gp_Ax2(p, d));
+      const mk = s.keep(new oc.BRepPrimAPI_MakeCylinder(ax, radius, height));
+      return this.occt(() => mk.Shape(), "Cylinder construction failed");
+    });
+    return this.summary(this.register(shape));
+  }
+
+  makeSphere(radius: number, centre: Vec3 = [0, 0, 0]): ShapeSummary {
+    positive("Sphere radius", radius);
+    const { oc } = this;
+    const shape = withScope((s) => {
+      const p = s.keep(new oc.gp_Pnt(centre[0], centre[1], centre[2]));
+      const mk = s.keep(new oc.BRepPrimAPI_MakeSphere(p, radius));
+      return this.occt(() => mk.Shape(), "Sphere construction failed");
+    });
+    return this.summary(this.register(shape));
+  }
+
+  translate(id: ShapeId, offset: Vec3): ShapeSummary {
+    const src = this.get(id);
+    const { oc } = this;
+    const shape = withScope((s) => {
+      const trsf = s.keep(new oc.gp_Trsf());
+      trsf.SetTranslation(s.keep(new oc.gp_Vec(offset[0], offset[1], offset[2])));
+      const mk = s.keep(new oc.BRepBuilderAPI_Transform(src, trsf, true, false));
+      return this.occt(() => mk.Shape(), "Translation failed");
+    });
+    return this.summary(this.register(shape));
+  }
+
+  boolean(op: BooleanOp, a: ShapeId, b: ShapeId): ShapeSummary {
+    const sa = this.get(a);
+    const sb = this.get(b);
+    const { oc } = this;
+    const label = { fuse: "Union", cut: "Subtract", common: "Intersect" }[op];
+    if (!label) throw new KernelError(`Unknown boolean operation "${String(op)}"`, "INVALID_ARGUMENT");
+
+    const run = (fuzzy: number): Shape =>
+      withScope((s) => {
+        const algo = s.keep(
+          op === "fuse"
+            ? new oc.BRepAlgoAPI_Fuse()
+            : op === "cut"
+              ? new oc.BRepAlgoAPI_Cut()
+              : new oc.BRepAlgoAPI_Common(),
+        );
+        const args = s.keep(new oc.NCollection_List_TopoDS_Shape());
+        args.Append(sa);
+        const tools = s.keep(new oc.NCollection_List_TopoDS_Shape());
+        tools.Append(sb);
+        algo.SetArguments(args);
+        algo.SetTools(tools);
+        if (fuzzy > 0) algo.SetFuzzyValue(fuzzy);
+        this.occt(() => algo.Build(s.keep(new oc.Message_ProgressRange())), `${label} failed`);
+        if (!algo.IsDone() || algo.HasErrors()) throw new KernelError(`${label} failed in the boolean algorithm`, "OCCT_FAILURE");
+        return algo.Shape();
+      });
+
+    // KRN-02 healing ladder: plain boolean -> fuzzy boolean -> ShapeFix_Solid.
+    let result = run(0);
+    if (!this.isValid(result)) {
+      result.delete();
+      result = run(1e-6);
+    }
+    if (!this.isValid(result)) result = this.heal(result);
+    if (!this.isValid(result)) {
+      result.delete();
+      throw new KernelError(`${label} gives an invalid solid even after healing`, "OCCT_FAILURE");
+    }
+    if (this.count(result, oc.TopAbs_ShapeEnum.TopAbs_SOLID) === 0) {
+      result.delete();
+      throw new KernelError(
+        op === "cut" ? "Subtract removes the whole body" : `${label} gives an empty result: the bodies do not overlap`,
+        "EMPTY_RESULT",
+      );
+    }
+    return this.summary(this.register(this.unify(result)));
+  }
+
+  exportStep(id: ShapeId): string {
+    const shape = this.get(id);
+    const { oc } = this;
+    const path = `/tmp/export-${Date.now()}-${Math.random().toString(36).slice(2)}.step`;
+    return withScope((s) => {
+      // STEP files are written in millimetres; the kernel works in metres.
+      const trsf = s.keep(new oc.gp_Trsf());
+      trsf.SetScale(s.keep(new oc.gp_Pnt(0, 0, 0)), 1000);
+      const scaled = s.keep(s.keep(new oc.BRepBuilderAPI_Transform(shape, trsf, true, false)).Shape());
+      const writer = s.keep(new oc.STEPControl_Writer());
+      const status = writer.Transfer(
+        scaled,
+        oc.STEPControl_StepModelType.STEPControl_AsIs,
+        true,
+        s.keep(new oc.Message_ProgressRange()),
+      );
+      if (status !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new KernelError("STEP transfer failed", "OCCT_FAILURE");
+      if (writer.Write(path) !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) throw new KernelError("STEP write failed", "OCCT_FAILURE");
+      try {
+        return oc.FS.readFile(path, { encoding: "utf8" }) as string;
+      } finally {
+        oc.FS.unlink(path);
+      }
+    });
+  }
+
+  importStep(content: string): ShapeSummary {
+    const { oc } = this;
+    const path = `/tmp/import-${Date.now()}-${Math.random().toString(36).slice(2)}.step`;
+    oc.FS.writeFile(path, content);
+    try {
+      const shape = withScope((s) => {
+        const reader = s.keep(new oc.STEPControl_Reader());
+        if (reader.ReadFile(path) !== oc.IFSelect_ReturnStatus.IFSelect_RetDone) {
+          throw new KernelError("Not a readable STEP file", "INVALID_ARGUMENT");
+        }
+        reader.TransferRoots(s.keep(new oc.Message_ProgressRange()));
+        if (reader.NbShapes() === 0) throw new KernelError("The STEP file contains no shape", "EMPTY_RESULT");
+        const raw = s.keep(reader.OneShape());
+        // The reader converts to millimetres (OCCT session unit); back to metres.
+        const trsf = s.keep(new oc.gp_Trsf());
+        trsf.SetScale(s.keep(new oc.gp_Pnt(0, 0, 0)), 0.001);
+        return s.keep(new oc.BRepBuilderAPI_Transform(raw, trsf, true, false)).Shape();
+      });
+      return this.summary(this.register(shape));
+    } finally {
+      oc.FS.unlink(path);
+    }
+  }
+
   summary(id: ShapeId): ShapeSummary {
     const shape = this.get(id);
     const { oc } = this;
@@ -174,7 +311,13 @@ export class OcctKernel implements GeometryKernel {
       // Edges: each unique edge once, from its polygon on the first triangulation.
       const edgeSegments: number[] = [];
       const edgeRanges: number[] = [];
+      const seams = this.seamEdges(shape, s);
       for (const edge of this.uniqueEdges(shape, s)) {
+        // Seam edges (where a periodic face closes on itself) are not drawn, as in SolidWorks.
+        if (seams.has(edge)) {
+          edgeRanges.push(edgeSegments.length / 6, 0);
+          continue;
+        }
         const es = new Scope();
         try {
           const loc = es.keep(new oc.TopLoc_Location());
@@ -282,6 +425,49 @@ export class OcctKernel implements GeometryKernel {
     }
   }
 
+  private isValid(shape: Shape): boolean {
+    return withScope((s) => s.keep(new this.oc.BRepCheck_Analyzer(shape, true, false, false)).IsValid());
+  }
+
+  /** Try ShapeFix_Solid on every solid; returns the original if nothing helps. */
+  private heal(shape: Shape): Shape {
+    const { oc } = this;
+    return withScope((s) => {
+      const ex = s.keep(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_SOLID, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+      if (!ex.More()) return shape;
+      const fix = s.keep(new oc.ShapeFix_Solid(s.keep(oc.TopoDS.Solid(ex.Current()))));
+      fix.SetPrecision(DEFAULT_TOLERANCE);
+      fix.Perform(s.keep(new oc.Message_ProgressRange()));
+      const fixed = fix.Solid();
+      if (this.isValid(fixed)) {
+        shape.delete();
+        return fixed;
+      }
+      fixed.delete();
+      return shape;
+    });
+  }
+
+  /** Merge faces and edges lying on the same surface / curve (consumes `shape`). */
+  private unify(shape: Shape): Shape {
+    const { oc } = this;
+    try {
+      const merged = withScope((s) => {
+        const u = s.keep(new oc.ShapeUpgrade_UnifySameDomain(shape, true, true, false));
+        u.Build();
+        return u.Shape();
+      });
+      if (this.isValid(merged)) {
+        shape.delete();
+        return merged;
+      }
+      merged.delete();
+    } catch {
+      /* keep the unmerged result */
+    }
+    return shape;
+  }
+
   private count(shape: Shape, kind: unknown, unique = false): number {
     const { oc } = this;
     return withScope((s) => {
@@ -294,6 +480,22 @@ export class OcctKernel implements GeometryKernel {
       }
       return n;
     });
+  }
+
+  /** Edges used twice by the same face (seams of cylinders, spheres...). */
+  private seamEdges(shape: Shape, scope: Scope): { has(edge: Shape): boolean } {
+    const { oc } = this;
+    const seams = new ShapeSet(oc);
+    const fx = scope.keep(new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+    for (; fx.More(); fx.Next()) {
+      const inFace = new ShapeSet(oc);
+      const ex = scope.keep(new oc.TopExp_Explorer(fx.Current(), oc.TopAbs_ShapeEnum.TopAbs_EDGE, oc.TopAbs_ShapeEnum.TopAbs_SHAPE));
+      for (; ex.More(); ex.Next()) {
+        const e = scope.keep(ex.Current());
+        if (!inFace.add(e)) seams.add(e);
+      }
+    }
+    return { has: (edge) => seams.contains(edge) };
   }
 
   /** Unique edges in first-seen order. Returned edges are owned by `scope`. */
@@ -319,6 +521,11 @@ export class OcctKernel implements GeometryKernel {
 class ShapeSet {
   private readonly buckets = new Map<number, Shape[]>();
   constructor(private readonly oc: OC) {}
+  contains(shape: Shape): boolean {
+    const h = this.oc.ReplicadShapeHasher.HashCode(shape, 0x7fffffff);
+    return this.buckets.get(h)?.some((other) => other.IsSame(shape)) ?? false;
+  }
+
   /** Returns true when the shape was not yet in the set. */
   add(shape: Shape): boolean {
     const h = this.oc.ReplicadShapeHasher.HashCode(shape, 0x7fffffff);
@@ -331,6 +538,18 @@ class ShapeSet {
     bucket.push(shape);
     return true;
   }
+}
+
+function positive(name: string, v: number): void {
+  if (!Number.isFinite(v) || v <= DEFAULT_TOLERANCE) {
+    throw new KernelError(`${name} must be a length greater than ${DEFAULT_TOLERANCE} m (got ${v})`, "INVALID_ARGUMENT");
+  }
+}
+
+function unit(v: Vec3, name: string): Vec3 {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  if (!(l > 1e-12)) throw new KernelError(`${name} must be a non-zero vector`, "INVALID_ARGUMENT");
+  return [v[0] / l, v[1] / l, v[2] / l];
 }
 
 function accumulateNormal(p: number[], n: number[], a: number, b: number, c: number): void {

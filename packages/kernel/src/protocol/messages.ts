@@ -57,7 +57,13 @@ export interface Endpoint {
 export const KERNEL_OPS: readonly KernelOp[] = [
   "info",
   "makeBox",
+  "makeCylinder",
+  "makeSphere",
+  "translate",
+  "boolean",
   "summary",
+  "exportStep",
+  "importStep",
   "tessellate",
   "massProperties",
   "release",

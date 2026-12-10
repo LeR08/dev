@@ -12,6 +12,7 @@ user-replaceable modules.
 | three | ^0.187.0 | MIT | `packages/viewer` | Bundled |
 | react, react-dom | ^19.3.1 | MIT | `apps/web` | Bundled |
 | zustand | ^5.1.0 | MIT | `apps/web` | Bundled |
+| fflate | ^0.8.2 | MIT | `packages/document` (.fcpart ZIP), `packages/print` (3MF) | Bundled |
 | tauri (Rust crate) | 2.x | MIT OR Apache-2.0 | `apps/desktop` | Statically linked |
 | serde, serde_json | 1.x | MIT OR Apache-2.0 | `apps/desktop` | Statically linked |
 
@@ -24,7 +25,7 @@ a `cargo deny` licence check is planned for M1.
 |---|---|
 | typescript | Apache-2.0 |
 | vite, @vitejs/plugin-react | MIT |
-| vitest | MIT |
+| vitest, @vitest/coverage-v8 | MIT |
 | @playwright/test | Apache-2.0 |
 | @types/* | MIT |
 | @tauri-apps/cli | MIT OR Apache-2.0 |

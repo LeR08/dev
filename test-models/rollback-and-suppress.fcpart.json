@@ -1,0 +1,60 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Rollback",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Cube",
+      "inputs": {
+        "width": "10",
+        "depth": "10",
+        "height": "10"
+      }
+    },
+    {
+      "id": "f2",
+      "type": "cylinder",
+      "name": "SuppressedCut",
+      "suppressed": true,
+      "inputs": {
+        "diameter": "4",
+        "height": "30",
+        "origin": [
+          "5",
+          "5",
+          "-1"
+        ],
+        "operation": "cut"
+      }
+    },
+    {
+      "id": "f3",
+      "type": "box",
+      "name": "RolledBackCut",
+      "inputs": {
+        "width": "2",
+        "depth": "2",
+        "height": "30",
+        "origin": [
+          "1",
+          "1",
+          "-1"
+        ],
+        "operation": "cut"
+      }
+    }
+  ],
+  "rollback": 2,
+  "nextId": 4,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

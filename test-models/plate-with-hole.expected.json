@@ -1,0 +1,19 @@
+{
+  "description": "80x50x10 plate with a 12 mm through hole in the middle (cylinder cut).",
+  "volume": 38869.026645,
+  "area": 10750.796447,
+  "solids": 1,
+  "faces": 7,
+  "bbox": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      80,
+      50,
+      10
+    ]
+  ]
+}

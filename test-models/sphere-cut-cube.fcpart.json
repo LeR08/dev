@@ -1,0 +1,43 @@
+{
+  "format": "forgecad.part",
+  "version": 1,
+  "name": "Dimple",
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "parameters": [],
+  "features": [
+    {
+      "id": "f1",
+      "type": "box",
+      "name": "Cube",
+      "inputs": {
+        "width": "20",
+        "depth": "20",
+        "height": "20",
+        "centered": true
+      }
+    },
+    {
+      "id": "f2",
+      "type": "sphere",
+      "name": "Dimple",
+      "inputs": {
+        "diameter": "20",
+        "centre": [
+          "0",
+          "0",
+          "20"
+        ],
+        "operation": "cut"
+      }
+    }
+  ],
+  "rollback": null,
+  "nextId": 3,
+  "meta": {
+    "created": "2026-12-10T00:00:00.000Z",
+    "modified": "2026-12-10T00:00:00.000Z"
+  }
+}

@@ -1,3 +1,4 @@
+import type { KernelCaller } from "./direct.js";
 import { KernelError } from "../kernel.js";
 import type {
   Endpoint,
@@ -23,7 +24,7 @@ const now = () => (typeof performance !== "undefined" ? performance.now() : Date
  * Async mirror of {@link GeometryKernel} used by the UI thread. All geometry
  * work happens in the worker; this class only posts messages (KRN-08).
  */
-export class KernelClient {
+export class KernelClient implements KernelCaller {
   private nextId = 1;
   private readonly inflight = new Map<
     number,

@@ -1,42 +1,76 @@
 import { createStore } from "zustand/vanilla";
+import { createDocument, type PartDocument, type ParameterResult } from "@forgecad/document";
+import type { FeatureStatus } from "@forgecad/features";
 import type { MassProperties, ShapeSummary } from "@forgecad/kernel";
-
-/** M0 part: a single box, dimensions in millimetres (display units). */
-export interface BoxParams {
-  width: number;
-  depth: number;
-  height: number;
-}
+import { detectLang, type Lang } from "./i18n.js";
 
 export type KernelStatus = "loading" | "ready" | "error";
+
+export interface Notice {
+  kind: "info" | "error";
+  text: string;
+  at: number;
+}
 
 export interface AppState {
   kernel: KernelStatus;
   kernelLoadMs: number | null;
   kernelError: string | null;
-  params: BoxParams;
+
+  doc: PartDocument;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  dirty: boolean;
+  fileName: string | null;
+
+  rebuilding: boolean;
+  features: Record<string, FeatureStatus>;
+  parameters: Map<string, ParameterResult>;
+  errors: number;
+  rebuildMs: number | null;
   summary: ShapeSummary | null;
   mass: MassProperties | null;
-  /** Wall time of the last rebuild (make + tessellate + mass), ms. */
-  rebuildMs: number | null;
-  rebuildError: string | null;
   triangles: number;
+
+  selected: string | null;
+  leftTab: "features" | "parameters";
+  commandBar: boolean;
+  notice: Notice | null;
   theme: "light" | "dark";
+  lang: Lang;
 }
 
-export const initialState: AppState = {
-  kernel: "loading",
-  kernelLoadMs: null,
-  kernelError: null,
-  params: { width: 60, depth: 40, height: 20 },
-  summary: null,
-  mass: null,
-  rebuildMs: null,
-  rebuildError: null,
-  triangles: 0,
-  theme:
-    typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
-};
+export function initialState(): AppState {
+  return {
+    kernel: "loading",
+    kernelLoadMs: null,
+    kernelError: null,
+    doc: createDocument(),
+    canUndo: false,
+    canRedo: false,
+    undoLabel: null,
+    redoLabel: null,
+    dirty: false,
+    fileName: null,
+    rebuilding: false,
+    features: {},
+    parameters: new Map(),
+    errors: 0,
+    rebuildMs: null,
+    summary: null,
+    mass: null,
+    triangles: 0,
+    selected: null,
+    leftTab: "features",
+    commandBar: false,
+    notice: null,
+    theme:
+      typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+    lang: detectLang(),
+  };
+}
 
-export const appStore = createStore<AppState>()(() => initialState);
-export type AppStore = typeof appStore;
+export const createAppStore = () => createStore<AppState>()(() => initialState());
+export type AppStore = ReturnType<typeof createAppStore>;
